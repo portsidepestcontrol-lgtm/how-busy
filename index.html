@@ -2911,12 +2911,19 @@ async function hbLoadPremiumDatedEvents(v){
 }
 function hbEventEmoji(type){
   const t=String(type||'').toLowerCase();
-  if(t.includes('band')||t.includes('music')||t.includes('gig'))return '🎸';
-  if(t.includes('dj'))return '🎧';
+  if(t.includes('raffle'))return '🎟️';
+  if(t.includes('bingo'))return '🎱';
+  if(t.includes('happy hour')||t.includes('drink'))return '🍻';
+  if(t.includes('poker'))return '🃏';
+  if(t.includes('pool'))return '🎱';
+  if(t.includes('food'))return '🍽️';
   if(t.includes('trivia')||t.includes('quiz'))return '🧠';
   if(t.includes('karaoke'))return '🎤';
   if(t.includes('comedy'))return '😂';
   if(t.includes('sport'))return '🏉';
+  if(t.includes('dj')||t.includes('club night'))return '🎧';
+  if(t.includes('band')||t.includes('music')||t.includes('gig'))return '🎸';
+  if(t.includes('venue notice'))return 'ℹ️';
   return '📅';
 }
 

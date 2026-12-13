@@ -2872,7 +2872,7 @@ async function hbLoadPremiumDatedEvents(v){
     const dateLabel=validStart?start.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:'Australia/Sydney'}):'Upcoming event';
     const timeLabel=validStart&&!ev.is_date_only?start.toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Sydney'}):'';
     const endLabel=end&&!Number.isNaN(end.getTime())?` – ${end.toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit',timeZone:'Australia/Sydney'})}`:'';
-    return `<div class="card" style="margin:10px 0;background:#102536"><div class="row" style="align-items:flex-start;gap:10px"><div style="font-size:26px">${hbEventEmoji(ev.event_type)}</div><div style="flex:1;min-width:0"><b>${escapeHtmlSafe(ev.title||'Venue event')}</b><div class="muted small">${escapeHtmlSafe(dateLabel)}${timeLabel?' · '+escapeHtmlSafe(timeLabel)+escapeHtmlSafe(endLabel):''}</div></div></div></div>`;
+    return `<div class="card" style="margin:10px 0;background:#102536"><div class="row" style="align-items:flex-start;gap:10px"><div style="font-size:26px">${hbEventEmoji(ev.event_type)}</div><div style="flex:1;min-width:0"><b>${escapeHtmlSafe(ev.title||'Venue event')}</b><div class="muted small" style="color:#20d9ff;margin-top:3px">${escapeHtmlSafe(ev.event_type||'Event')}</div><div class="muted small">${escapeHtmlSafe(dateLabel)}${timeLabel?' · '+escapeHtmlSafe(timeLabel)+escapeHtmlSafe(endLabel):''}</div></div></div></div>`;
   }).join('');
   // Existing verified/published event feed: show upcoming events, not only events happening today.
   try{

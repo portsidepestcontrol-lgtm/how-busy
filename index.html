@@ -1610,98 +1610,6 @@ async function hbLoadLiveVenueCountsOriginal(){
     return false;
   }
 }
-// City activity counter: start with the nearest city, then rotate every five seconds.
-const HB_CITY_CENTRES={
-  "Newcastle":{lat:-32.9283,lon:151.7817},
-  "Sydney":{lat:-33.8688,lon:151.2093},
-  "Brisbane":{lat:-27.4698,lon:153.0251},
-  "Melbourne":{lat:-37.8136,lon:144.9631},
-  "Darwin":{lat:-12.4634,lon:130.8456},
-  "Canberra":{lat:-35.2809,lon:149.1300},
-  "Perth":{lat:-31.9505,lon:115.8605},
-  "Hobart":{lat:-42.8821,lon:147.3272},
-  "Cairns":{lat:-16.9186,lon:145.7781},
-  "Townsville":{lat:-19.2589,lon:146.8169},
-  "Gold Coast":{lat:-28.0167,lon:153.4000},
-  "South Australia":{lat:-34.9285,lon:138.6007}
-};
-let hbCityRotationTimer=null;
-let hbCityRotationOrder=HOW_BUSY_CITIES.slice();
-let hbCityRotationIndex=0;
-let hbCityRotationInitialized=false;
-let hbCityTransitionTimer=null;
-let hbCityCounterCurrentCity="Newcastle";
-
-function hbCityLiveCount(city){
-  const wanted=String(city||"").trim().toLowerCase();
-  return venues.filter(v=>String(v.city||v.region||"Newcastle").trim().toLowerCase()===wanted)
-    .reduce((sum,v)=>sum+Number(v.busy||0),0);
-}
-function hbClosestCityForGps(gps){
-  let closest=HOW_BUSY_CITIES[0],bestDistance=Infinity;
-  HOW_BUSY_CITIES.forEach(city=>{
-    const point=HB_CITY_CENTRES[city];
-    if(!point)return;
-    const distance=hbDistanceMetres(gps.lat,gps.lon,point.lat,point.lon);
-    if(distance<bestDistance){bestDistance=distance;closest=city;}
-  });
-  return closest;
-}
-function hbRenderCityCounter(city,animate=false){
-  const panel=document.getElementById("hbCityCounter");
-  const name=document.getElementById("hbCityCounterName");
-  const count=document.getElementById("hbTotalPeople");
-  if(!panel||!name||!count)return;
-  const apply=()=>{
-    hbCityCounterCurrentCity=city;
-    name.textContent=String(city).toUpperCase();
-    count.textContent=String(hbCityLiveCount(city));
-    panel.classList.remove("hb-city-out");
-    panel.classList.add("hb-city-in");
-    requestAnimationFrame(()=>panel.classList.remove("hb-city-in"));
-  };
-  if(hbCityTransitionTimer){clearTimeout(hbCityTransitionTimer);hbCityTransitionTimer=null;}
-  if(animate){
-    panel.classList.remove("hb-city-in");
-    panel.classList.add("hb-city-out");
-    hbCityTransitionTimer=setTimeout(apply,180);
-  }else{
-    panel.classList.remove("hb-city-out","hb-city-in");
-    hbCityCounterCurrentCity=city;
-    name.textContent=String(city).toUpperCase();
-    count.textContent=String(hbCityLiveCount(city));
-  }
-}
-function hbSetCityRotationFromGps(){
-  if(!hbLastGps||!document.getElementById("hbCityCounter"))return;
-  const nearest=hbClosestCityForGps(hbLastGps);
-  hbCityRotationOrder=[nearest,...HOW_BUSY_CITIES.filter(city=>city!==nearest)];
-  hbCityRotationIndex=0;
-  hbCityRotationInitialized=true;
-  hbRenderCityCounter(nearest,false);
-  if(!hbCityRotationTimer){
-    hbCityRotationTimer=setInterval(hbAdvanceCityCounter,5000);
-  }
-}
-function hbAdvanceCityCounter(){
-  if(!document.getElementById("hbCityCounter")){
-    if(hbCityRotationTimer){clearInterval(hbCityRotationTimer);hbCityRotationTimer=null;}
-    return;
-  }
-  if(!hbCityRotationInitialized){
-    if(hbLastGps)hbSetCityRotationFromGps();
-    return;
-  }
-  hbCityRotationIndex=(hbCityRotationIndex+1)%hbCityRotationOrder.length;
-  hbRenderCityCounter(hbCityRotationOrder[hbCityRotationIndex],true);
-}
-function hbStartCityCounterRotation(){
-  if(hbCityRotationTimer){clearInterval(hbCityRotationTimer);hbCityRotationTimer=null;}
-  hbCityRotationInitialized=false;
-  if(hbLastGps)hbSetCityRotationFromGps();
-  else hbRenderCityCounter("Finding closest city",false);
-}
-
 // Premium ranking refresh guard: retain filter and avoid repeated demographic requests.
 let hbActiveHomeRankingFilter=null;
 let hbPremiumRankingFetchPromise=null;
@@ -2048,6 +1956,99 @@ const HOW_BUSY_CITIES=["Newcastle","Sydney","Brisbane","Melbourne","Darwin","Can
 let savedCity="Newcastle";
 try{ savedCity=localStorage.getItem("hbCity")||"Newcastle"; }catch(e){}
 let selectedCity=HOW_BUSY_CITIES.includes(savedCity)?savedCity:"Newcastle";
+
+// City activity counter: start with the nearest city, then rotate every five seconds.
+const HB_CITY_CENTRES={
+  "Newcastle":{lat:-32.9283,lon:151.7817},
+  "Sydney":{lat:-33.8688,lon:151.2093},
+  "Brisbane":{lat:-27.4698,lon:153.0251},
+  "Melbourne":{lat:-37.8136,lon:144.9631},
+  "Darwin":{lat:-12.4634,lon:130.8456},
+  "Canberra":{lat:-35.2809,lon:149.1300},
+  "Perth":{lat:-31.9505,lon:115.8605},
+  "Hobart":{lat:-42.8821,lon:147.3272},
+  "Cairns":{lat:-16.9186,lon:145.7781},
+  "Townsville":{lat:-19.2589,lon:146.8169},
+  "Gold Coast":{lat:-28.0167,lon:153.4000},
+  "South Australia":{lat:-34.9285,lon:138.6007}
+};
+let hbCityRotationTimer=null;
+let hbCityRotationOrder=HOW_BUSY_CITIES.slice();
+let hbCityRotationIndex=0;
+let hbCityRotationInitialized=false;
+let hbCityTransitionTimer=null;
+let hbCityCounterCurrentCity="Newcastle";
+
+function hbCityLiveCount(city){
+  const wanted=String(city||"").trim().toLowerCase();
+  return venues.filter(v=>String(v.city||v.region||"Newcastle").trim().toLowerCase()===wanted)
+    .reduce((sum,v)=>sum+Number(v.busy||0),0);
+}
+function hbClosestCityForGps(gps){
+  let closest=HOW_BUSY_CITIES[0],bestDistance=Infinity;
+  HOW_BUSY_CITIES.forEach(city=>{
+    const point=HB_CITY_CENTRES[city];
+    if(!point)return;
+    const distance=hbDistanceMetres(gps.lat,gps.lon,point.lat,point.lon);
+    if(distance<bestDistance){bestDistance=distance;closest=city;}
+  });
+  return closest;
+}
+function hbRenderCityCounter(city,animate=false){
+  const panel=document.getElementById("hbCityCounter");
+  const name=document.getElementById("hbCityCounterName");
+  const count=document.getElementById("hbTotalPeople");
+  if(!panel||!name||!count)return;
+  const apply=()=>{
+    hbCityCounterCurrentCity=city;
+    name.textContent=String(city).toUpperCase();
+    count.textContent=String(hbCityLiveCount(city));
+    panel.classList.remove("hb-city-out");
+    panel.classList.add("hb-city-in");
+    requestAnimationFrame(()=>panel.classList.remove("hb-city-in"));
+  };
+  if(hbCityTransitionTimer){clearTimeout(hbCityTransitionTimer);hbCityTransitionTimer=null;}
+  if(animate){
+    panel.classList.remove("hb-city-in");
+    panel.classList.add("hb-city-out");
+    hbCityTransitionTimer=setTimeout(apply,180);
+  }else{
+    panel.classList.remove("hb-city-out","hb-city-in");
+    hbCityCounterCurrentCity=city;
+    name.textContent=String(city).toUpperCase();
+    count.textContent=String(hbCityLiveCount(city));
+  }
+}
+function hbSetCityRotationFromGps(){
+  if(!hbLastGps||!document.getElementById("hbCityCounter"))return;
+  const nearest=hbClosestCityForGps(hbLastGps);
+  hbCityRotationOrder=[nearest,...HOW_BUSY_CITIES.filter(city=>city!==nearest)];
+  hbCityRotationIndex=0;
+  hbCityRotationInitialized=true;
+  hbRenderCityCounter(nearest,false);
+  if(!hbCityRotationTimer){
+    hbCityRotationTimer=setInterval(hbAdvanceCityCounter,5000);
+  }
+}
+function hbAdvanceCityCounter(){
+  if(!document.getElementById("hbCityCounter")){
+    if(hbCityRotationTimer){clearInterval(hbCityRotationTimer);hbCityRotationTimer=null;}
+    return;
+  }
+  if(!hbCityRotationInitialized){
+    if(hbLastGps)hbSetCityRotationFromGps();
+    return;
+  }
+  hbCityRotationIndex=(hbCityRotationIndex+1)%hbCityRotationOrder.length;
+  hbRenderCityCounter(hbCityRotationOrder[hbCityRotationIndex],true);
+}
+function hbStartCityCounterRotation(){
+  if(hbCityRotationTimer){clearInterval(hbCityRotationTimer);hbCityRotationTimer=null;}
+  hbCityRotationInitialized=false;
+  if(hbLastGps)hbSetCityRotationFromGps();
+  else hbRenderCityCounter("Finding closest city",false);
+}
+
 
 
 // Production build: no public admin/test entitlement controls.

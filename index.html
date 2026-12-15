@@ -214,6 +214,7 @@ body{background:linear-gradient(180deg,#03111d 0%,#061b2b 100%)}
 
 .hb-summary{border:1px solid #1974a5;background:linear-gradient(145deg,#0b2b43,#071d30);border-radius:22px;padding:16px 12px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;box-shadow:0 10px 35px #0004}
 .hb-summary>div{padding:2px 8px;text-align:center;border-right:1px solid #ffffff22}.hb-summary>div:last-child{border-right:0}.hb-summary .icon{font-size:24px}.hb-summary .num{font-size:28px;font-weight:950;color:#20d9ff}.hb-summary b{display:block;font-size:12px}.hb-summary small{color:#9bc4e9;font-size:10px;line-height:1.25}
+.hb-city-counter{transition:transform .22s ease,opacity .22s ease;min-width:0}.hb-city-counter.hb-city-out{opacity:0;transform:translateX(-14px)}.hb-city-counter.hb-city-in{opacity:0;transform:translateX(14px)}@media(prefers-reduced-motion:reduce){.hb-city-counter{transition:none!important}}
 .hb-filters{display:flex;gap:8px;overflow:auto;padding:12px 0 7px;scrollbar-width:none}.hb-filters::-webkit-scrollbar{display:none}.hb-filter{flex:0 0 auto;border:1px solid #15577e;background:#09243a;color:#9fc9ec;border-radius:999px;padding:11px 14px;font-weight:850;font-size:12px;cursor:pointer}.hb-filter.on{background:#20d9ff;color:#09131b;border-color:#20d9ff}
 .hb-section-head{display:flex;align-items:end;justify-content:space-between;margin:14px 3px 9px}.hb-section-head h2{font-size:21px;margin:0}.hb-section-head span{font-size:11px;color:#7fa8ca}
 .hb-venue-card{border:1px solid #17618b;background:linear-gradient(145deg,#0b2a42,#071d30);border-radius:21px;padding:13px;margin:10px 0;box-shadow:0 7px 22px #0005;position:relative;overflow:hidden}
@@ -1609,6 +1610,98 @@ async function hbLoadLiveVenueCountsOriginal(){
     return false;
   }
 }
+// City activity counter: start with the nearest city, then rotate every five seconds.
+const HB_CITY_CENTRES={
+  "Newcastle":{lat:-32.9283,lon:151.7817},
+  "Sydney":{lat:-33.8688,lon:151.2093},
+  "Brisbane":{lat:-27.4698,lon:153.0251},
+  "Melbourne":{lat:-37.8136,lon:144.9631},
+  "Darwin":{lat:-12.4634,lon:130.8456},
+  "Canberra":{lat:-35.2809,lon:149.1300},
+  "Perth":{lat:-31.9505,lon:115.8605},
+  "Hobart":{lat:-42.8821,lon:147.3272},
+  "Cairns":{lat:-16.9186,lon:145.7781},
+  "Townsville":{lat:-19.2589,lon:146.8169},
+  "Gold Coast":{lat:-28.0167,lon:153.4000},
+  "South Australia":{lat:-34.9285,lon:138.6007}
+};
+let hbCityRotationTimer=null;
+let hbCityRotationOrder=HOW_BUSY_CITIES.slice();
+let hbCityRotationIndex=0;
+let hbCityRotationInitialized=false;
+let hbCityTransitionTimer=null;
+let hbCityCounterCurrentCity="Newcastle";
+
+function hbCityLiveCount(city){
+  const wanted=String(city||"").trim().toLowerCase();
+  return venues.filter(v=>String(v.city||v.region||"Newcastle").trim().toLowerCase()===wanted)
+    .reduce((sum,v)=>sum+Number(v.busy||0),0);
+}
+function hbClosestCityForGps(gps){
+  let closest=HOW_BUSY_CITIES[0],bestDistance=Infinity;
+  HOW_BUSY_CITIES.forEach(city=>{
+    const point=HB_CITY_CENTRES[city];
+    if(!point)return;
+    const distance=hbDistanceMetres(gps.lat,gps.lon,point.lat,point.lon);
+    if(distance<bestDistance){bestDistance=distance;closest=city;}
+  });
+  return closest;
+}
+function hbRenderCityCounter(city,animate=false){
+  const panel=document.getElementById("hbCityCounter");
+  const name=document.getElementById("hbCityCounterName");
+  const count=document.getElementById("hbTotalPeople");
+  if(!panel||!name||!count)return;
+  const apply=()=>{
+    hbCityCounterCurrentCity=city;
+    name.textContent=String(city).toUpperCase();
+    count.textContent=String(hbCityLiveCount(city));
+    panel.classList.remove("hb-city-out");
+    panel.classList.add("hb-city-in");
+    requestAnimationFrame(()=>panel.classList.remove("hb-city-in"));
+  };
+  if(hbCityTransitionTimer){clearTimeout(hbCityTransitionTimer);hbCityTransitionTimer=null;}
+  if(animate){
+    panel.classList.remove("hb-city-in");
+    panel.classList.add("hb-city-out");
+    hbCityTransitionTimer=setTimeout(apply,180);
+  }else{
+    panel.classList.remove("hb-city-out","hb-city-in");
+    hbCityCounterCurrentCity=city;
+    name.textContent=String(city).toUpperCase();
+    count.textContent=String(hbCityLiveCount(city));
+  }
+}
+function hbSetCityRotationFromGps(){
+  if(!hbLastGps||!document.getElementById("hbCityCounter"))return;
+  const nearest=hbClosestCityForGps(hbLastGps);
+  hbCityRotationOrder=[nearest,...HOW_BUSY_CITIES.filter(city=>city!==nearest)];
+  hbCityRotationIndex=0;
+  hbCityRotationInitialized=true;
+  hbRenderCityCounter(nearest,false);
+  if(!hbCityRotationTimer){
+    hbCityRotationTimer=setInterval(hbAdvanceCityCounter,5000);
+  }
+}
+function hbAdvanceCityCounter(){
+  if(!document.getElementById("hbCityCounter")){
+    if(hbCityRotationTimer){clearInterval(hbCityRotationTimer);hbCityRotationTimer=null;}
+    return;
+  }
+  if(!hbCityRotationInitialized){
+    if(hbLastGps)hbSetCityRotationFromGps();
+    return;
+  }
+  hbCityRotationIndex=(hbCityRotationIndex+1)%hbCityRotationOrder.length;
+  hbRenderCityCounter(hbCityRotationOrder[hbCityRotationIndex],true);
+}
+function hbStartCityCounterRotation(){
+  if(hbCityRotationTimer){clearInterval(hbCityRotationTimer);hbCityRotationTimer=null;}
+  hbCityRotationInitialized=false;
+  if(hbLastGps)hbSetCityRotationFromGps();
+  else hbRenderCityCounter("Finding closest city",false);
+}
+
 // Premium ranking refresh guard: retain filter and avoid repeated demographic requests.
 let hbActiveHomeRankingFilter=null;
 let hbPremiumRankingFetchPromise=null;
@@ -1630,10 +1723,9 @@ function hbRenderHomeRankings(filter, skipPremiumFetch=false){
   if(filter==='balance' && isPremium()) ranked.sort((a,b)=>Math.abs(50-Number(a._malePct||50))-Math.abs(50-Number(b._malePct||50)));
   const top=ranked.slice(0,5);
   if(busyBox) busyBox.innerHTML=top.map(v=>hbDetailedVenueCard(v,isPremium())).join('');
-  const total=venues.reduce((s,v)=>s+Number(v.busy||0),0);
   const busiest=ranked[0];
-  const t=document.getElementById('hbTotalPeople'),bn=document.getElementById('hbBusiestName'),bc=document.getElementById('hbBusiestCount');
-  if(t)t.textContent=total||'0';
+  hbRenderCityCounter(hbCityCounterCurrentCity,false);
+  const bn=document.getElementById('hbBusiestName'),bc=document.getElementById('hbBusiestCount');
   if(bn)bn.textContent=busiest?busiest.name:'—';
   if(bc)bc.textContent=busiest?(Number(busiest.busy||0)+' people'): 'Busiest venue';
   if(isPremium()){
@@ -1679,6 +1771,7 @@ function hbHandlePosition(position){
   }
   const previousVenueId=hbCurrentVenueId;
   hbLastGps={lat,lon,accuracy:Number(position.coords.accuracy)||null,at:Date.now()};
+  if(!hbCityRotationInitialized&&document.getElementById('hbCityCounter')) hbSetCityRotationFromGps();
   hbRenderNearbyVenues();
   hbRenderHomeRankings();
 
@@ -2395,7 +2488,7 @@ function home(){
   frame(`<div class="screen">
     <div class="hb-brand"><div class="hb-brand-main"><div class="hb-beer hb-logo-mark" aria-hidden="true"><svg viewBox="0 0 64 76" role="img" xmlns="http://www.w3.org/2000/svg"><path d="M32 4C16.5 4 4 16.5 4 32c0 18 28 40 28 40s28-22 28-40C60 16.5 47.5 4 32 4Z" fill="#06283d" stroke="#20d9ff" stroke-width="5"/><rect x="17" y="37" width="6" height="13" rx="2" fill="#20d9ff"/><rect x="29" y="27" width="6" height="23" rx="2" fill="#20d9ff"/><rect x="41" y="18" width="6" height="32" rx="2" fill="#20d9ff"/></svg></div><div><div class="hb-brand-title">How <span class="gold">Busy?</span></div><div class="hb-brand-sub">KNOW BEFORE YOU GO</div></div></div><div style="display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0"><button class="hb-premium-chip" onclick="premiumSinglesScreen()">👑 PREMIUM</button><span aria-label="Adults aged 18 and over only" style="display:inline-block;border:1px solid #20d9ff;border-radius:999px;padding:3px 9px;background:#0b2237;color:#d9f7ff;font-size:10px;font-weight:900;letter-spacing:.6px">18+ ONLY</span></div></div>
     <div class="hb-hero-title">Where’s The Party At</div><div id="hbV59LiveStatus" role="status" aria-live="polite" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:#102536;border:1px solid #28465b;color:#9eb1bf;font-size:12px">Waiting for live count refresh…</div>
-    <div class="hb-summary"><div><div class="icon">👥</div><div class="num" id="hbTotalPeople">—</div><b>people out now</b><small>live Newcastle activity</small></div><div><div class="icon">🔥</div><div class="num" id="hbBusiestName" style="font-size:15px;color:#fff">—</div><b id="hbBusiestCount">Busiest venue</b><small>right now</small></div><div><div class="icon">⭐</div><div class="num" id="hbSinglesName" style="font-size:15px;color:#fff">Premium</div><b>best singles data</b><small>anonymous intelligence</small></div></div>
+    <div class="hb-summary"><div class="hb-city-counter" id="hbCityCounter"><div class="icon">👥</div><div id="hbCityCounterName" style="font-size:11px;font-weight:900;letter-spacing:.8px;color:#9bc4e9;margin:2px 0 4px">FINDING CITY</div><div class="num" id="hbTotalPeople">0</div><b>people out now</b><small>live activity</small></div><div><div class="icon">🔥</div><div class="num" id="hbBusiestName" style="font-size:15px;color:#fff">—</div><b id="hbBusiestCount">Busiest venue</b><small>right now</small></div><div><div class="icon">⭐</div><div class="num" id="hbSinglesName" style="font-size:15px;color:#fff">Premium</div><b>best singles data</b><small>anonymous intelligence</small></div></div>
     <div class="hb-filters"><button class="hb-filter on" onclick="hbSetHomeFilter('closest',this)">📍 Closest</button><button class="hb-filter" onclick="hbSetHomeFilter('busy',this)">📊 Busiest</button><button class="hb-filter" onclick="hbSetHomeFilter('singles',this)">👥 Most Singles</button><button class="hb-filter" onclick="hbSetHomeFilter('balance',this)">⚖️ Best Balance</button></div>
     <div class="hb-location"><button onclick="hbRequestFreshVenueLocation()">📍 Refresh My Location</button></div>
     <div class="hb-contribute">
@@ -2410,6 +2503,7 @@ function home(){
     </div>
     <div class="hb-section-head"><h2>Venues Near You</h2><span>5 closest mapped venues</span></div><div id="hbClosestPubs"><div class="muted">Finding your location…</div></div>
   </div>${nav('home')}`);
+  hbStartCityCounterRotation();
   hbRenderHomeRankings();
   hbUpdateQuickCrowdVenueStatus();
 }

@@ -2379,7 +2379,7 @@ function openVenueSafe(index){
   var mapped=v.verified && hbHasValidCoordinates(v);
   var html='<div class="screen">';
   const venueCity=String(v.city||'Newcastle');
-  html+='<button class="secondary" onclick="'+(venueCity==='Sydney'?'openSydneyVenues()':'openNewcastleVenues()')+'">← '+escapeHtmlSafe(venueCity)+' venues</button>';
+  html+='<button class="secondary" onclick="'+(venueCity==='Sydney'?'openSydneyVenues()':venueCity==='Brisbane'?'openBrisbaneVenues()':'openNewcastleVenues()')+'">← '+escapeHtmlSafe(venueCity)+' venues</button>';
   html+='<div class="venue-hero" style="'+hbVenueBackgroundStyle(v)+'">';
   html+='<div class="venue-hero-top"><div style="display:flex;gap:13px;align-items:center"><div><div class="pill">'+escapeHtmlSafe(venueCity.toUpperCase())+' · '+escapeHtmlSafe(cat)+'</div><h1 class="venue-title" style="margin-top:9px">'+name+'</h1></div></div><span class="live-pill">● LIVE</span></div>';
   html+='<p class="muted hb-venue-detail-map-address" role="link" tabindex="0" onclick="hbOpenVenueAddressMap(event,this)" onkeydown="if(event.key===&quot;Enter&quot;||event.key===&quot; &quot;)hbOpenVenueAddressMap(event,this)" style="margin:16px 0 0">📍 '+address+'</p>';

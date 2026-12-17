@@ -2404,6 +2404,7 @@ function openVenueSafe(index){
   }
   html+='</div>';
   frame(html);
+  hbApplyCrowdLevelCooldown(v.id);
   hbLoadCrowdLevelSummary(v.id);
   if(window.hbCrowdLevelRefreshTimer)clearInterval(window.hbCrowdLevelRefreshTimer);
   window.hbCrowdLevelRefreshTimer=setInterval(()=>hbLoadCrowdLevelSummary(v.id),30000);
@@ -2532,6 +2533,26 @@ function hbVenueBackgroundStyle(v){
   return 'background-image:linear-gradient(90deg,rgba(3,13,25,.44),rgba(3,13,25,.26)),url('+photo+');background-size:cover;background-position:center;background-repeat:no-repeat;background-color:#071d30;';
 }
 
+function hbCrowdLevelCooldownKey(venueId){
+  return 'hbCrowdLevelCooldown:'+String(venueId)+':'+hbDeviceId();
+}
+function hbApplyCrowdLevelCooldown(venueId){
+  const buttons=document.querySelectorAll('[data-hb-crowd-level]');
+  const feedback=document.getElementById('hbCrowdLevelFeedback');
+  let remaining=0;
+  try{
+    const saved=Number(localStorage.getItem(hbCrowdLevelCooldownKey(venueId))||0);
+    remaining=Math.max(0,1800000-(Date.now()-saved));
+  }catch(e){}
+  buttons.forEach(b=>{b.disabled=remaining>0;});
+  if(window.hbCrowdLevelCooldownTimer)clearTimeout(window.hbCrowdLevelCooldownTimer);
+  if(remaining>0){
+    if(feedback)feedback.textContent='Thanks for your report. You can report again in about '+Math.ceil(remaining/60000)+' minutes.';
+    window.hbCrowdLevelCooldownTimer=setTimeout(()=>hbApplyCrowdLevelCooldown(venueId),remaining+100);
+  }else if(feedback && /You can report again in about/.test(feedback.textContent)){
+    feedback.textContent='You can report a crowd level now.';
+  }
+}
 function hbVenueCrowdDisplay(n){
   const label=hbBusyLabel(n);
   const level=label==='Very Busy'?'Busy':label;
@@ -2563,6 +2584,7 @@ function hbRenderCrowdLevelSummary(summary){
   });
   const feedback=document.getElementById('hbCrowdLevelFeedback');
   if(feedback)feedback.textContent='Community reports from the last 30 minutes: '+Number(summary.total||0)+'.';
+  hbApplyCrowdLevelCooldown(window.hbCurrentVenue&&window.hbCurrentVenue.id);
 }
 async function hbSubmitCrowdLevelFromVenue(button){
   const venue=window.hbCurrentVenue;
@@ -2584,12 +2606,14 @@ async function hbSubmitCrowdLevelFromVenue(button){
       method:'POST',
       body:JSON.stringify({p_device_id:hbDeviceId(),p_venue_id:String(venueId),p_crowd_level:level})
     });
+    try{localStorage.setItem(hbCrowdLevelCooldownKey(venueId),String(Date.now()));}catch(e){}
     if(feedback)feedback.textContent='Your anonymous crowd report has been recorded.';
     await hbLoadCrowdLevelSummary(venueId);
+    hbApplyCrowdLevelCooldown(venueId);
   }catch(e){
     if(feedback)feedback.textContent=(e&&e.message)||'Could not submit. You can report again after 30 minutes.';
   }finally{
-    document.querySelectorAll('[data-hb-crowd-level]').forEach(b=>b.disabled=false);
+    hbApplyCrowdLevelCooldown(venueId);
   }
 }
 function hbUpdateVenueCrowd(n){

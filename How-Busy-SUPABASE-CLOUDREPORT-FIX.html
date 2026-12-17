@@ -685,40 +685,7 @@ let pendingReport={crowd:null,queue:null};
 let pendingWhosOut={mix:null,status:null};
 function report(id){
   pendingReport={crowd:null,queue:null};
-  const cooldownKey="hb_crowd_reported_"+id;
-  const lastReport=Number(localStorage.getItem(cooldownKey)||0);
-  const remaining=30*60*1000-(Date.now()-lastReport);
-  if(remaining>0){
-    const minutes=Math.ceil(remaining/60000);
-    app.innerHTML=`<div class="screen"><button class="back" onclick="venue(${id})">‹ Back</button><div class="title">Report crowd</div><div class="sub">You've already rated this venue. You can rate it again in ${minutes} minute${minutes===1?"":"s"}.</div></div>`;
-    return;
-  }
-  app.innerHTML=`<div class="screen"><button class="back" onclick="venue(${id})">‹ Back</button><div class="title">Report crowd</div><div class="sub">Tap once to share the current crowd level.</div><h3>How busy?</h3><div class="grid" id="crowdChoices">${["Quiet","Moderate","Busy"].map(x=>`<button type="button" class="report" onclick="submitQuickCrowdReport(${id},'${x}')">${x}</button>`).join("")}</div></div>`;
-}
-async function submitQuickCrowdReport(id,crowd){
-  const cooldownKey="hb_crowd_reported_"+id;
-  const lastReport=Number(localStorage.getItem(cooldownKey)||0);
-  if(Date.now()-lastReport<30*60*1000){report(id);return}
-  if(window.hbCrowdReportSending)return;
-  window.hbCrowdReportSending=true;
-  document.querySelectorAll("#crowdChoices button").forEach(b=>b.disabled=true);
-  const percent=crowdPercent(crowd);
-  const result=await cloudReport(id,percent,crowd,"None");
-  window.hbCrowdReportSending=false;
-  if(!result.ok){
-    document.querySelectorAll("#crowdChoices button").forEach(b=>b.disabled=false);
-    toast("Report couldn't be sent. Please try again.");
-    console.error("Crowd report failed:",result.error);
-    return;
-  }
-  localStorage.setItem(cooldownKey,String(Date.now()));
-  reports[id]=reports[id]||[];
-  reports[id].push({p:percent,t:Date.now(),queue:"None"});
-  localStorage.setItem(key,JSON.stringify(reports));
-  cloudLoadedAt=0;
-  await refreshCloudReports(true);
-  toast("Your crowd rating has been sent");
-  setTimeout(()=>venue(id),500);
+  app.innerHTML=`<div class="screen"><button class="back" onclick="venue(${id})">‹ Back</button><div class="title">Report crowd</div><div class="sub">Your report helps everyone know before they go.</div><h3>1. How busy?</h3><div class="grid" id="crowdChoices">${["Quiet","Moderate","Busy","Packed"].map(x=>`<button class="report" onclick="chooseCrowd('${x}')">${x}</button>`).join("")}</div><h3>2. Queue</h3><div class="grid" id="queueChoices">${["None","Short","Long"].map(x=>`<button class="report" onclick="chooseQueue('${x}')">${x}</button>`).join("")}</div><button class="action" onclick="submitReport(${id})">Send report</button></div>`;
 }
 function chooseCrowd(x){pendingReport.crowd=x;document.querySelectorAll("#crowdChoices .report").forEach(b=>b.classList.toggle("selected",b.textContent===x))}
 function chooseQueue(x){pendingReport.queue=x;document.querySelectorAll("#queueChoices .report").forEach(b=>b.classList.toggle("selected",b.textContent===x))}

@@ -2591,7 +2591,7 @@ async function hbSubmitCrowdLevelFromVenue(button){
   if(!venueId||!['quiet','moderate','busy'].includes(level))return;
   const fresh=!!(hbLastGps&&Number.isFinite(hbLastGps.lat)&&Number.isFinite(hbLastGps.lon)&&Date.now()-hbLastGps.at<120000);
   const hit=fresh?hbFindVenue(hbLastGps.lat,hbLastGps.lon):null;
-  if(!fresh||!hit||String(hit.venue.id)!==String(venueId)||String(hbCurrentVenueId)!==String(venueId)){
+  if(!fresh||!hit||String(hit.venue.id)!==String(venueId)){
     if(feedback)feedback.textContent='Locked: be detected inside this venue’s 50-metre zone to report.';
     hbRequestFreshVenueLocation();
     return;
@@ -2904,11 +2904,6 @@ function venue(id){
       <div><div class="icon">${status==='Very busy'||status==='Busy'?'🟢':status==='Moderate'?'🟡':'🔴'}</div><div class="num" style="font-size:22px">${status}</div><b>venue activity</b><small>updated live</small></div>
     </div>
 
-    <div class="card" id="hbVenueCrowdRatingCard">
-      <b>📊 How busy is it right now?</b>
-      <p class="muted small" style="margin:6px 0 0">Tap one answer to submit your anonymous crowd rating.</p>
-      ${hbVenueCrowdDisplay(busy)}
-    </div>
 
     ${premium ? `<div id="venuePremiumLive"><div class="card"><div class="muted">Loading Premium venue intelligence…</div></div></div>` : `
     <div class="card" style="border-color:#17486a;background:linear-gradient(145deg,#172a31,#0b1d29)">

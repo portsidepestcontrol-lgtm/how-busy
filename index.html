@@ -2560,13 +2560,10 @@ function hbVenueCrowdDisplay(n){
   return '<div class="hb-venue-crowd-status"><span class="hb-venue-crowd-dot '+level.toLowerCase()+'" id="hbVenueCrowdDot"></span><b id="hbVenueCrowdLevel">'+label+'</b></div><div class="hb-venue-crowd-scale" role="group" aria-label="Report the crowd level">'+names.map(name=>'<button type="button" class="hb-venue-crowd-step '+(name===level?'active '+level.toLowerCase():'')+'" data-hb-crowd-level="'+name.toLowerCase()+'" aria-pressed="'+(name===level?'true':'false')+'" onclick="hbSubmitCrowdLevelFromVenue(this)">'+name+'</button>').join('')+'</div><div class="muted small" id="hbCrowdLevelFeedback" aria-live="polite">Tap a level to report the crowd anonymously.</div>';
 }
 async function hbLoadCrowdLevelSummary(venueId){
-  try{
-    const data=await supabaseRequest('/rest/v1/rpc/get_hb_crowd_level_summary',{method:'POST',body:JSON.stringify({p_venue_id:String(venueId)})});
-    const summary=Array.isArray(data)?data[0]:data;
-    if(String(window.hbCurrentVenue&&window.hbCurrentVenue.id)!==String(venueId))return;
-    if(!summary||!summary.level)return;
-    hbRenderCrowdLevelSummary(summary);
-  }catch(e){console.warn('Crowd level summary unavailable',e);}
+  // The existing production database stores crowd ratings in hb_crowd_ratings
+  // but does not expose a public summary RPC. Do not call the unrelated
+  // hb_crowd_level_summary endpoint; the submit response confirms each report.
+  hbApplyCrowdLevelCooldown(venueId);
 }
 function hbRenderCrowdLevelSummary(summary){
   const level=String(summary.level||'').toLowerCase();
@@ -2599,19 +2596,46 @@ async function hbSubmitCrowdLevelFromVenue(button){
     hbRequestFreshVenueLocation();
     return;
   }
+  const city=String(venue.city||'');
+  if(!['Newcastle','Sydney','Brisbane'].includes(city)){
+    if(feedback)feedback.textContent='Could not verify this venue’s city. Please try again.';
+    return;
+  }
   document.querySelectorAll('[data-hb-crowd-level]').forEach(b=>b.disabled=true);
   if(feedback)feedback.textContent='Sending your anonymous report…';
   try{
-    await supabaseRequest('/rest/v1/rpc/submit_hb_crowd_level_report',{
+    const result=await supabaseRequest('/rest/v1/rpc/submit_hb_crowd_rating',{
       method:'POST',
-      body:JSON.stringify({p_device_id:hbDeviceId(),p_venue_id:String(venueId),p_crowd_level:level})
+      body:JSON.stringify({
+        p_device_id:hbDeviceId(),
+        p_venue_id:String(venueId),
+        p_city:city,
+        p_rating:level
+      })
     });
+    if(result&&result.status==='cooldown'){
+      const expiry=Date.parse(result.expires_at||'');
+      const remaining=Number.isFinite(expiry)?Math.max(0,expiry-Date.now()):1800000;
+      try{localStorage.setItem(hbCrowdLevelCooldownKey(venueId),String(Date.now()-Math.max(0,1800000-remaining)));}catch(e){}
+      if(feedback)feedback.textContent='You’ve already reported this venue. You can report again in about '+Math.max(1,Math.ceil(remaining/60000))+' minutes.';
+      return;
+    }
+    if(!result||result.status!=='accepted')throw new Error('The crowd rating was not confirmed by Supabase.');
     try{localStorage.setItem(hbCrowdLevelCooldownKey(venueId),String(Date.now()));}catch(e){}
-    if(feedback)feedback.textContent='Your anonymous crowd report has been recorded.';
-    await hbLoadCrowdLevelSummary(venueId);
-    hbApplyCrowdLevelCooldown(venueId);
+    const label=level.charAt(0).toUpperCase()+level.slice(1);
+    const title=document.getElementById('hbVenueCrowdLevel');
+    const dot=document.getElementById('hbVenueCrowdDot');
+    if(title)title.textContent=label+' (your report)';
+    if(dot)dot.className='hb-venue-crowd-dot '+level;
+    document.querySelectorAll('[data-hb-crowd-level]').forEach(b=>{
+      const active=b.getAttribute('data-hb-crowd-level')===level;
+      b.classList.toggle('active',active);
+      b.classList.toggle(level,active);
+      b.setAttribute('aria-pressed',active?'true':'false');
+    });
+    if(feedback)feedback.textContent='✓ Your anonymous '+label.toLowerCase()+' rating has been recorded for '+city+'.';
   }catch(e){
-    if(feedback)feedback.textContent=(e&&e.message)||'Could not submit. You can report again after 30 minutes.';
+    if(feedback)feedback.textContent=(e&&e.message)||'Could not submit. Please try again.';
   }finally{
     hbApplyCrowdLevelCooldown(venueId);
   }

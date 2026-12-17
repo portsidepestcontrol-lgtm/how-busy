@@ -559,7 +559,8 @@ button[style*="ffd51f"],button[style*="ffcf"],button[style*="f5c451"],.action[st
 /* Interaction-only: preserve the existing crowd indicator appearance. */
 .hb-crowd-level[role="button"]{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition:filter .15s ease,transform .15s ease}
 .hb-crowd-level[role="button"]:active{transform:scale(.97);filter:brightness(1.12)}
-.hb-crowd-level[role="button"]:focus-visible{outline:2px solid #20d9ff;outline-offset:2px}
+.hb-crowd-level{cursor:pointer;appearance:none;font:inherit}
+.hb-crowd-level:focus-visible{outline:2px solid #20d9ff;outline-offset:2px}
 .hb-crowd-level[aria-disabled="true"]{cursor:wait}
 .hb-rating-status{min-height:0;margin-top:4px;color:#9fc7e2;font-size:10px;line-height:1.35}
 </style>
@@ -2570,7 +2571,7 @@ function hbCrowdLevelIndicators(count,venueId){
   const levels=[['Quiet','🔴','quiet'],['Moderate','🟡','moderate'],['Busy','🟢','busy']];
   const safeVenueId=escapeHtmlSafe(String(venueId||''));
   return `<div class="hb-crowd-levels" role="group" aria-label="Rate this venue's crowd level">${levels
-    .map(([name,light,value])=>`<span class="hb-crowd-level hb-crowd-${value} ${active===name?'selected':''}" role="button" tabindex="0" aria-label="Rate ${name}" data-hb-rating-venue="${safeVenueId}" onclick="hbSubmitCrowdRating(event,${JSON.stringify(String(venueId||''))},'${value}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();hbSubmitCrowdRating(event,${JSON.stringify(String(venueId||''))},'${value}')}" ${active===name?'aria-current="true"':''}><span class="hb-crowd-light" aria-hidden="true">${light}</span>${name}</span>`).join('')}</div><div class="hb-rating-status" id="hb-rating-status-${safeVenueId}" aria-live="polite"></div>`;
+    .map(([name,light,value])=>`<button type="button" class="hb-crowd-level hb-crowd-${value} ${active===name?'selected':''}" aria-label="Rate ${name}" data-hb-rating-venue="${safeVenueId}" onclick="hbSubmitCrowdRating(event,${JSON.stringify(String(venueId||''))},'${value}')" ${active===name?'aria-current="true"':''}><span class="hb-crowd-light" aria-hidden="true">${light}</span>${name}</button>`).join('')}</div><div class="hb-rating-status" id="hb-rating-status-${safeVenueId}" aria-live="polite"></div>`;
 }
 
 // Crowd ratings use a dedicated Supabase RPC/table and do not alter presence counts or Premium data.

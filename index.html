@@ -2405,6 +2405,8 @@ function openVenueSafe(index){
   html+='</div>';
   frame(html);
   hbLoadCrowdLevelSummary(v.id);
+  if(window.hbCrowdLevelRefreshTimer)clearInterval(window.hbCrowdLevelRefreshTimer);
+  window.hbCrowdLevelRefreshTimer=setInterval(()=>hbLoadCrowdLevelSummary(v.id),30000);
   hbLoadLiveVenueCounts().then(()=>{
     const liveEl=document.getElementById('hbVILiveCount');
     if(liveEl)liveEl.textContent=String(Math.max(0,Number(v.busy)||0));

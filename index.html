@@ -2554,8 +2554,9 @@ function hbApplyCrowdLevelCooldown(venueId){
   }
 }
 function hbVenueCrowdDisplay(n){
-  const label=hbBusyLabel(n);
-  const level=label==='Very Busy'?'Busy':label;
+  const summary=window.hbCrowdLevelSummaries&&window.hbCrowdLevelSummaries[String(window.hbCurrentVenue&&window.hbCurrentVenue.id||'')];
+  const reported=String(summary&&summary.dominant_level||'quiet').toLowerCase();
+  const level=['quiet','moderate','busy'].includes(reported)?reported.charAt(0).toUpperCase()+reported.slice(1):'Quiet';
   const names=['Quiet','Moderate','Busy'];
   return '<div class="hb-venue-crowd-status"><span class="hb-venue-crowd-dot '+level.toLowerCase()+'" id="hbVenueCrowdDot"></span><b id="hbVenueCrowdLevel">'+label+'</b></div><div class="hb-venue-crowd-scale" role="group" aria-label="Report the crowd level">'+names.map(name=>'<button type="button" class="hb-venue-crowd-step '+(name===level?'active '+level.toLowerCase():'')+'" data-hb-crowd-level="'+name.toLowerCase()+'" aria-pressed="'+(name===level?'true':'false')+'" onclick="hbSubmitCrowdLevelFromVenue(this)">'+name+'</button>').join('')+'</div><div class="muted small" id="hbCrowdLevelFeedback" aria-live="polite">Tap a level to report the crowd anonymously.</div>';
 }
@@ -2690,7 +2691,7 @@ function hbPremiumCard(v){
 }
 function hbCrowdLevelIndicators(count,summary){
   const reported=String(summary&&summary.dominant_level||'').toLowerCase();
-  const current=['quiet','moderate','busy'].includes(reported)?reported.charAt(0).toUpperCase()+reported.slice(1):hbBusyLabel(count);
+  const current=['quiet','moderate','busy'].includes(reported)?reported.charAt(0).toUpperCase()+reported.slice(1):'Quiet';
   const active=current==='Very Busy'?'Busy':current;
   const votes=Number(summary&&summary.total_votes)||0;
   const levels=[['Quiet','🔴'],['Moderate','🟡'],['Busy','🟢']];

@@ -2629,8 +2629,8 @@ function hbDominantCrowdLevel(data){
 function hbCrowdLevelIndicators(v){
   // These ratings come from anonymous user reports, not active-presence counts.
   const d=v && v._crowdLevelData || {};
-  const counts={quiet:Number(d.quiet_count||0),moderate:Number(d.moderate_count||0),busy:Number(d.busy_count||0)};
-  const total=Number(d.total_votes||0);
+  const counts={quiet:Number(d.quiet_count??d.quiet??0),moderate:Number(d.moderate_count??d.moderate??0),busy:Number(d.busy_count??d.busy??0)};
+  const total=Number(d.total_votes??(counts.quiet+counts.moderate+counts.busy));
   // Quiet is the default illuminated state until the first report arrives.
   const dominant=hbDominantCrowdLevel(counts);
   const labels=[['quiet','🔴','Quiet'],['moderate','🟡','Moderate'],['busy','🟢','Busy']];

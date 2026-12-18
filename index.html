@@ -2659,7 +2659,11 @@ async function hbSubmitCrowdLevelFromVenue(button){
     await hbLoadCrowdLevelSummary(venueId);
     await hbRefreshVisibleCrowdLevels();
   }catch(e){
-    if(feedback)feedback.textContent=(e&&e.message)||'Could not submit. Please try again.';
+    const message=String(e&&e.message||'');
+    if(/already reported|after 30 minutes|try again after/i.test(message)){
+      try{localStorage.setItem(hbCrowdLevelCooldownKey(venueId),String(Date.now()));}catch(_){}
+      if(feedback)feedback.textContent='You’ve already reported this venue. You can report again in 30 minutes.';
+    }else if(feedback)feedback.textContent=message||'Could not submit. Please try again.';
   }finally{
     hbApplyCrowdLevelCooldown(venueId);
   }
@@ -2693,20 +2697,58 @@ function hbCrowdLevelIndicators(count,summary){
   const source=votes>0?'Community crowd rating, '+votes+' active report'+(votes===1?'':'s'):'Live people count';
   return `<div class="hb-crowd-levels" role="group" aria-label="Current crowd level: ${escapeHtmlSafe(current)}. ${escapeHtmlSafe(source)}">${levels.map(([name,light])=>`<span class="hb-crowd-level hb-crowd-${name.toLowerCase()} ${active===name?'selected':''}" ${active===name?'aria-current="true"':''}><span class="hb-crowd-light" aria-hidden="true">${light}</span>${name}</span>`).join('')}</div>`;
 }
-function hbSelectCrowdLevel(button){
+async function hbSelectCrowdLevel(button){
   if(!button)return;
   const row=button.closest('.hb-rating-row');
-  if(!row)return;
-  const card=row.closest('.hb-venue-card');
-  row.querySelectorAll('.hb-rating-btn').forEach(b=>{
-    const selected=b===button;
-    b.classList.toggle('selected',selected);
-    b.setAttribute('aria-pressed',selected?'true':'false');
-  });
+  const card=row&&row.closest('.hb-venue-card');
+  const venueId=card&&card.getAttribute('data-venue-id');
+  const level=String(button.dataset.level||'').toLowerCase();
   const feedback=card&&card.querySelector('.hb-rating-feedback');
-  if(feedback){
+  if(!venueId||!['quiet','moderate','busy'].includes(level))return;
+  const fresh=!!(hbLastGps&&Number.isFinite(hbLastGps.lat)&&Number.isFinite(hbLastGps.lon)&&Date.now()-hbLastGps.at<120000);
+  const hit=fresh?hbFindVenue(hbLastGps.lat,hbLastGps.lon):null;
+  if(!fresh||!hit||String(hit.venue.id)!==String(venueId)){
+    if(feedback)feedback.textContent='Locked: be detected inside this venue’s 50-metre zone to report.';
+    hbRequestFreshVenueLocation();
+    return;
+  }
+  const venue=venues.find(v=>String(v.id)===String(venueId));
+  if(!venue||!['Newcastle','Sydney','Brisbane'].includes(String(venue.city||''))){
+    if(feedback)feedback.textContent='Could not verify this venue’s city. Please try again.';
+    return;
+  }
+  const cooldownKey=hbCrowdLevelCooldownKey(venueId);
+  try{
+    const last=Number(localStorage.getItem(cooldownKey)||0);
+    const remaining=1800000-(Date.now()-last);
+    if(remaining>0){if(feedback)feedback.textContent='You’ve already reported this venue. Try again in about '+Math.ceil(remaining/60000)+' minutes.';return;}
+  }catch(e){}
+  row.querySelectorAll('.hb-rating-btn').forEach(b=>b.disabled=true);
+  if(feedback)feedback.textContent='Sending your anonymous report…';
+  try{
+    const result=await supabaseRequest('/rest/v1/rpc/submit_hb_venue_crowd_level',{
+      method:'POST',
+      body:JSON.stringify({p_device_id:hbDeviceId(),p_venue_id:String(venueId),p_crowd_level:level})
+    });
+    if(!result||result.success!==true)throw new Error('The crowd rating was not confirmed by Supabase.');
+    try{localStorage.setItem(cooldownKey,String(Date.now()));}catch(e){}
     const labels={quiet:'Quiet',moderate:'Moderate',busy:'Busy'};
-    feedback.textContent='Your selection: '+(labels[button.dataset.level]||'');
+    row.querySelectorAll('.hb-rating-btn').forEach(b=>{
+      const selected=String(b.dataset.level)===level;
+      b.classList.toggle('selected',selected);
+      b.setAttribute('aria-pressed',selected?'true':'false');
+    });
+    if(feedback)feedback.textContent='✓ Your '+labels[level]+' report has been recorded anonymously.';
+    await hbLoadCrowdLevelSummary(venueId);
+    await hbRefreshVisibleCrowdLevels();
+  }catch(e){
+    const message=String(e&&e.message||'');
+    if(/already reported|after 30 minutes|try again after/i.test(message)){
+      try{localStorage.setItem(cooldownKey,String(Date.now()));}catch(_){}
+      if(feedback)feedback.textContent='You’ve already reported this venue. You can report again in 30 minutes.';
+    }else if(feedback)feedback.textContent=message||'Could not submit. Please try again.';
+  }finally{
+    row.querySelectorAll('.hb-rating-btn').forEach(b=>b.disabled=false);
   }
 }
 
@@ -2714,7 +2756,7 @@ function hbDetailedVenueCard(v, premium){
   const n=Number(v.busy||0), label=hbBusyLabel(n), cls=hbTrendClass(n);
   const distance=(hbLastGps && hbHasValidCoordinates(v))?hbDistanceMetres(hbLastGps.lat,hbLastGps.lon,v.lat,v.lon):null;
   const inside=distance!==null && (Date.now()-hbLastGps.at)<120000 && distance<=hbVenueRadius(v);
-  return `<div class="hb-venue-card" data-venue-display-name="${escapeHtmlSafe(v.name||'Venue')}" style="${hbVenueBackgroundStyle(v)}" onclick="venue(${JSON.stringify(v.id)})">
+  return `<div class="hb-venue-card" data-venue-id="${escapeHtmlSafe(v.id)}" data-venue-display-name="${escapeHtmlSafe(v.name||'Venue')}" style="${hbVenueBackgroundStyle(v)}" onclick="venue(${JSON.stringify(v.id)})">
     <div class="hb-venue-top">
       <div><div class="hb-venue-name">${escapeHtmlSafe(v.name||'Venue')}</div><div class="hb-address" role="link" tabindex="0" aria-label="Open address in Google Maps" onclick="hbOpenVenueAddressMap(event,this)">📍 ${escapeHtmlSafe(v.address||'')}</div><div data-hb-crowd-indicators="${escapeHtmlSafe(v.id)}">${hbCrowdLevelIndicators(n,window.hbCrowdLevelSummaries&&window.hbCrowdLevelSummaries[String(v.id)])}</div></div>
       <div style="text-align:right"><div class="hb-arrow">›</div></div>

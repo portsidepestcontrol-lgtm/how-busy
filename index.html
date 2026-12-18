@@ -2056,7 +2056,7 @@ function showCityMenu(){
     <div class="city-menu-list">
       ${cities.map(c=>`<button type="button" class="city-menu-button ${c===selectedCity?'selected':''}" onclick="selectCity('${c.replace(/'/g,"\'")}')">
         <span>📍 ${c}</span>
-        <small>${(c==="Newcastle"||c==="Sydney")?"● LIVE":(c==="Brisbane"?"● DEVELOPMENT":"COMING SOON")}</small>
+        <small>${(c==="Newcastle"||c==="Sydney")?"● LIVE":(c==="Brisbane"?"● LIVE":"COMING SOON")}</small>
       </button>`).join("")}
     </div>
   </div>${nav("venues")}`);
@@ -2292,7 +2292,7 @@ function renderBrisbaneVenues(){
   const areas=['All areas','City & Valley','Inner & South','Inner West & North','Bayside & Redlands','Ipswich & Logan','Moreton Bay & North','Other Brisbane'];
   let html='<div class="screen">';
   html+='<button class="secondary" onclick="showCityMenu()">← City</button>';
-  html+='<div class="city-hero"><div class="city-hero-top"><div style="display:flex;gap:11px;align-items:center"><div class="city-hero-icon">🏙️</div><div><h1>Brisbane</h1><p class="sub">Brisbane venue guide · Development preview</p></div></div><span class="city-active" style="background:#163b52;color:#8fe4ff">● DEVELOPMENT</span></div>';
+  html+='<div class="city-hero"><div class="city-hero-top"><div style="display:flex;gap:11px;align-items:center"><div class="city-hero-icon">🏙️</div><div><h1>Brisbane</h1><p class="sub">Brisbane venue guide · Live</p></div></div><span class="city-active" style="background:#163b52;color:#8fe4ff">● LIVE</span></div>';
   html+='<div class="city-stat-row"><div class="city-stat"><b>'+list.length+'</b><small>venues listed</small></div><div class="city-stat"><b>'+list.filter(v=>v.verified&&hbHasValidCoordinates(v)).length+'</b><small>verified for detection</small></div></div></div>';
   html+='<div class="city-section-title"><h2>Brisbane venue categories</h2></div>';
   html+='<div class="city-filters">'+categories.map(c=>`<button type="button" class="city-filter ${cityVenueFilter===c?'on':''}" onclick="setCityVenueFilter('${c}')">${c}</button>`).join('')+'</div>';

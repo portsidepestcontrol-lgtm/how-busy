@@ -2560,10 +2560,44 @@ function hbVenueCrowdDisplay(n){
   return '<div class="hb-venue-crowd-status"><span class="hb-venue-crowd-dot '+level.toLowerCase()+'" id="hbVenueCrowdDot"></span><b id="hbVenueCrowdLevel">'+label+'</b></div><div class="hb-venue-crowd-scale" role="group" aria-label="Report the crowd level">'+names.map(name=>'<button type="button" class="hb-venue-crowd-step '+(name===level?'active '+level.toLowerCase():'')+'" data-hb-crowd-level="'+name.toLowerCase()+'" aria-pressed="'+(name===level?'true':'false')+'" onclick="hbSubmitCrowdLevelFromVenue(this)">'+name+'</button>').join('')+'</div><div class="muted small" id="hbCrowdLevelFeedback" aria-live="polite">Tap a level to report the crowd anonymously.</div>';
 }
 async function hbLoadCrowdLevelSummary(venueId){
-  // The existing production database stores crowd ratings in hb_crowd_ratings
-  // but does not expose a public summary RPC. Do not call the unrelated
-  // hb_crowd_level_summary endpoint; the submit response confirms each report.
-  hbApplyCrowdLevelCooldown(venueId);
+  if(!venueId)return null;
+  try{
+    const rows=await supabaseRequest('/rest/v1/rpc/get_hb_venue_crowd_levels',{method:'POST',body:JSON.stringify({p_venue_ids:[String(venueId)]})});
+    const summary=Array.isArray(rows)?rows.find(r=>String(r.venue_id)===String(venueId)):null;
+    window.hbCrowdLevelSummaries=window.hbCrowdLevelSummaries||Object.create(null);
+    if(summary)window.hbCrowdLevelSummaries[String(venueId)]=summary;
+    else delete window.hbCrowdLevelSummaries[String(venueId)];
+    hbUpdateCrowdLevelCardIndicators(venueId,summary);
+    if(window.hbCurrentVenue&&String(window.hbCurrentVenue.id)===String(venueId)&&summary){
+      hbRenderCrowdLevelSummary({level:summary.dominant_level,total:summary.total_votes,quiet:summary.quiet_count,moderate:summary.moderate_count,busy:summary.busy_count});
+    }
+    hbApplyCrowdLevelCooldown(venueId);
+    return summary;
+  }catch(e){console.warn('[How Busy] Crowd rating summary refresh failed for '+venueId,e);hbApplyCrowdLevelCooldown(venueId);return null;}
+}
+function hbUpdateCrowdLevelCardIndicators(venueId,summary){
+  const venue=venues.find(v=>String(v.id)===String(venueId));
+  const count=venue?Number(venue.busy||0):0;
+  document.querySelectorAll('[data-hb-crowd-indicators]').forEach(el=>{
+    if(String(el.getAttribute('data-hb-crowd-indicators'))===String(venueId))el.innerHTML=hbCrowdLevelIndicators(count,summary);
+  });
+}
+async function hbRefreshVisibleCrowdLevels(){
+  const ids=[...new Set(Array.from(document.querySelectorAll('[data-hb-crowd-indicators]')).map(el=>el.getAttribute('data-hb-crowd-indicators')).filter(Boolean))];
+  for(let i=0;i<ids.length;i+=75){
+    const batch=ids.slice(i,i+75);
+    try{
+      const rows=await supabaseRequest('/rest/v1/rpc/get_hb_venue_crowd_levels',{method:'POST',body:JSON.stringify({p_venue_ids:batch})});
+      const found=new Map((Array.isArray(rows)?rows:[]).map(r=>[String(r.venue_id),r]));
+      window.hbCrowdLevelSummaries=window.hbCrowdLevelSummaries||Object.create(null);
+      batch.forEach(id=>{const summary=found.get(String(id))||null;if(summary)window.hbCrowdLevelSummaries[String(id)]=summary;else delete window.hbCrowdLevelSummaries[String(id)];hbUpdateCrowdLevelCardIndicators(id,summary);});
+    }catch(e){console.warn('[How Busy] Visible crowd ratings refresh failed',e);}
+  }
+}
+function hbStartCrowdLevelCardRefresh(){
+  if(window.hbCrowdLevelCardsTimer)clearInterval(window.hbCrowdLevelCardsTimer);
+  hbRefreshVisibleCrowdLevels();
+  window.hbCrowdLevelCardsTimer=setInterval(()=>{if(document.querySelector('[data-hb-crowd-indicators]'))hbRefreshVisibleCrowdLevels();else{clearInterval(window.hbCrowdLevelCardsTimer);window.hbCrowdLevelCardsTimer=null;}},30000);
 }
 function hbRenderCrowdLevelSummary(summary){
   const level=String(summary.level||'').toLowerCase();
@@ -2604,23 +2638,11 @@ async function hbSubmitCrowdLevelFromVenue(button){
   document.querySelectorAll('[data-hb-crowd-level]').forEach(b=>b.disabled=true);
   if(feedback)feedback.textContent='Sending your anonymous report…';
   try{
-    const result=await supabaseRequest('/rest/v1/rpc/submit_hb_crowd_rating',{
+    const result=await supabaseRequest('/rest/v1/rpc/submit_hb_venue_crowd_level',{
       method:'POST',
-      body:JSON.stringify({
-        p_device_id:hbDeviceId(),
-        p_venue_id:String(venueId),
-        p_city:city,
-        p_rating:level
-      })
+      body:JSON.stringify({p_device_id:hbDeviceId(),p_venue_id:String(venueId),p_crowd_level:level})
     });
-    if(result&&result.status==='cooldown'){
-      const expiry=Date.parse(result.expires_at||'');
-      const remaining=Number.isFinite(expiry)?Math.max(0,expiry-Date.now()):1800000;
-      try{localStorage.setItem(hbCrowdLevelCooldownKey(venueId),String(Date.now()-Math.max(0,1800000-remaining)));}catch(e){}
-      if(feedback)feedback.textContent='You’ve already reported this venue. You can report again in about '+Math.max(1,Math.ceil(remaining/60000))+' minutes.';
-      return;
-    }
-    if(!result||result.status!=='accepted')throw new Error('The crowd rating was not confirmed by Supabase.');
+    if(!result||result.success!==true)throw new Error('The crowd rating was not confirmed by Supabase.');
     try{localStorage.setItem(hbCrowdLevelCooldownKey(venueId),String(Date.now()));}catch(e){}
     const label=level.charAt(0).toUpperCase()+level.slice(1);
     const title=document.getElementById('hbVenueCrowdLevel');
@@ -2634,6 +2656,8 @@ async function hbSubmitCrowdLevelFromVenue(button){
       b.setAttribute('aria-pressed',active?'true':'false');
     });
     if(feedback)feedback.textContent='✓ Your anonymous '+label.toLowerCase()+' rating has been recorded for '+city+'.';
+    await hbLoadCrowdLevelSummary(venueId);
+    await hbRefreshVisibleCrowdLevels();
   }catch(e){
     if(feedback)feedback.textContent=(e&&e.message)||'Could not submit. Please try again.';
   }finally{
@@ -2660,13 +2684,14 @@ function hbPremiumCard(v){
     <div class="hb-premium-stat"><b>♀️ ${pct(d.female_count,total)}%</b><small>Female</small></div>
   </div>`;
 }
-function hbCrowdLevelIndicators(count){
-  // Traffic-light colours: red = Quiet, amber = Moderate, green = Busy.
-  const current=hbBusyLabel(count);
+function hbCrowdLevelIndicators(count,summary){
+  const reported=String(summary&&summary.dominant_level||'').toLowerCase();
+  const current=['quiet','moderate','busy'].includes(reported)?reported.charAt(0).toUpperCase()+reported.slice(1):hbBusyLabel(count);
   const active=current==='Very Busy'?'Busy':current;
+  const votes=Number(summary&&summary.total_votes)||0;
   const levels=[['Quiet','🔴'],['Moderate','🟡'],['Busy','🟢']];
-  return `<div class="hb-crowd-levels" role="group" aria-label="Current crowd level: ${escapeHtmlSafe(current)}">${levels
-    .map(([name,light])=>`<span class="hb-crowd-level hb-crowd-${name.toLowerCase()} ${active===name?'selected':''}" ${active===name?'aria-current="true"':''}><span class="hb-crowd-light" aria-hidden="true">${light}</span>${name}</span>`).join('')}</div>`;
+  const source=votes>0?'Community crowd rating, '+votes+' active report'+(votes===1?'':'s'):'Live people count';
+  return `<div class="hb-crowd-levels" role="group" aria-label="Current crowd level: ${escapeHtmlSafe(current)}. ${escapeHtmlSafe(source)}">${levels.map(([name,light])=>`<span class="hb-crowd-level hb-crowd-${name.toLowerCase()} ${active===name?'selected':''}" ${active===name?'aria-current="true"':''}><span class="hb-crowd-light" aria-hidden="true">${light}</span>${name}</span>`).join('')}</div>`;
 }
 function hbSelectCrowdLevel(button){
   if(!button)return;
@@ -2691,7 +2716,7 @@ function hbDetailedVenueCard(v, premium){
   const inside=distance!==null && (Date.now()-hbLastGps.at)<120000 && distance<=hbVenueRadius(v);
   return `<div class="hb-venue-card" data-venue-display-name="${escapeHtmlSafe(v.name||'Venue')}" style="${hbVenueBackgroundStyle(v)}" onclick="venue(${JSON.stringify(v.id)})">
     <div class="hb-venue-top">
-      <div><div class="hb-venue-name">${escapeHtmlSafe(v.name||'Venue')}</div><div class="hb-address" role="link" tabindex="0" aria-label="Open address in Google Maps" onclick="hbOpenVenueAddressMap(event,this)">📍 ${escapeHtmlSafe(v.address||'')}</div>${hbCrowdLevelIndicators(n)}</div>
+      <div><div class="hb-venue-name">${escapeHtmlSafe(v.name||'Venue')}</div><div class="hb-address" role="link" tabindex="0" aria-label="Open address in Google Maps" onclick="hbOpenVenueAddressMap(event,this)">📍 ${escapeHtmlSafe(v.address||'')}</div><div data-hb-crowd-indicators="${escapeHtmlSafe(v.id)}">${hbCrowdLevelIndicators(n,window.hbCrowdLevelSummaries&&window.hbCrowdLevelSummaries[String(v.id)])}</div></div>
       <div style="text-align:right"><div class="hb-arrow">›</div></div>
     </div>
     <div class="hb-rating-row" role="group" aria-label="Report how busy this venue is" onclick="event.stopPropagation()">
@@ -2736,6 +2761,7 @@ function home(){
   hbStartCityCounterRotation();
   hbRenderHomeRankings();
   hbUpdateQuickCrowdVenueStatus();
+  hbStartCrowdLevelCardRefresh();
 }
 
 // Party Time displays the existing live busiest-venue ranking on its own page.
@@ -2754,6 +2780,7 @@ function partyTimePage(){
   </div>${nav('party')}`);
   hbRenderPartyTimeVenues();
   hbRefreshLiveCountsNow();
+  hbStartCrowdLevelCardRefresh();
 }
 
 function hbRenderPartyTimeVenues(){
@@ -2830,16 +2857,18 @@ function hbSetHomeFilter(filter,btn){
 }
 
 function venueCard(v){
+  const summary=window.hbCrowdLevelSummaries&&window.hbCrowdLevelSummaries[String(v.id)];
   return `<div class="card venue" onclick="venue(${JSON.stringify(v.id)})">
     <div class="row">
       <div><b>${escapeHtmlSafe(v.name||"Venue")}</b><div class="muted small">${escapeHtmlSafe(v.type||"Venue")} · ${escapeHtmlSafe(v.address||"")}</div></div>
       <div style="text-align:right"><div class="big">${Number(v.busy||0)}</div><div class="muted small">people now</div></div>
     </div>
+    <div data-hb-crowd-indicators="${escapeHtmlSafe(v.id)}" style="margin-top:10px">${hbCrowdLevelIndicators(Number(v.busy||0),summary)}</div>
     <div style="margin-top:12px" class="small"><span class="green">● ${Number(v.busy||0)>75?"Very busy":Number(v.busy||0)>55?"Busy":"Moderate"}</span> · Anonymous crowd answers help build Premium Venue Intelligence</div>
   </div>`
 }
 
-function venuesPage(){frame(`<div class="screen"><div class="logo">Newcastle</div><p class="sub">Participating venues</p>${venues.map(v=>venueCard(v)).join('')}</div>${nav('venues')}`)}
+function venuesPage(){frame(`<div class="screen"><div class="logo">Newcastle</div><p class="sub">Participating venues</p>${venues.map(v=>venueCard(v)).join('')}</div>${nav('venues')}`);hbStartCrowdLevelCardRefresh();}
 
 // V94: venue descriptions are intentionally limited to grounded, general information.
 // Crowd counts, demographics, event listings and opening hours are not fabricated here.
@@ -2899,6 +2928,8 @@ function venue(id){
 
     ${hbVenueInfoCard(v)}
 
+    <div class="card" id="hbVenueCrowdDisplay" style="margin-top:14px">${hbVenueCrowdDisplay(busy)}</div>
+
     <div class="hb-summary" style="margin-top:16px;grid-template-columns:1fr 1fr">
       <div><div class="icon">👥</div><div class="num" id="hbVenuePeopleNow">${busy}</div><b>people out now</b><small>live anonymous presence</small></div>
       <div><div class="icon">${status==='Very busy'||status==='Busy'?'🟢':status==='Moderate'?'🟡':'🔴'}</div><div class="num" style="font-size:22px">${status}</div><b>venue activity</b><small>updated live</small></div>
@@ -2942,6 +2973,10 @@ function venue(id){
       <p class="muted">Individual answers are never shown. How Busy? only uses anonymous, aggregated information to build venue intelligence.</p>
     </div>
   </div>${nav('home')}`);
+
+  hbLoadCrowdLevelSummary(v.id);
+  if(window.hbCrowdLevelRefreshTimer)clearInterval(window.hbCrowdLevelRefreshTimer);
+  window.hbCrowdLevelRefreshTimer=setInterval(()=>hbLoadCrowdLevelSummary(v.id),30000);
 
   // Crowd answers are locked unless a fresh GPS fix confirms this exact venue.
   hbUpdateVenueCrowdLock(v.id);

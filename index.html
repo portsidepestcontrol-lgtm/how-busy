@@ -2259,9 +2259,9 @@ function renderSydneyVenues(){
   html+='<div class="city-hero"><div class="city-hero-top"><div style="display:flex;gap:11px;align-items:center"><div class="city-hero-icon">🏙️</div><div><h1>Sydney</h1><p class="sub">Know before you go.</p></div></div><span class="city-active">● LIVE</span></div>';
   html+='<div class="city-stat-row"><div class="city-stat"><b>'+list.length+'</b><small>venues listed</small></div><div class="city-stat"><b>'+list.filter(v=>v.verified&&hbHasValidCoordinates(v)).length+'</b><small>with coordinates</small></div></div></div>';
   html+='<div class="city-section-title"><h2>Sydney venue categories</h2></div>';
-  html+='<div class="city-filters">'+categories.map(c=>`<button type="button" class="city-filter ${cityVenueFilter===c?'on':''}" onclick="setCityVenueFilter(${JSON.stringify(c)})">${c}</button>`).join('')+'</div>';
+  html+='<div class="city-filters">'+categories.map(c=>`<button type="button" class="city-filter ${cityVenueFilter===c?'on':''}" onclick="setCityVenueFilter('${c}')">${c}</button>`).join('')+'</div>';
   html+='<div class="city-section-title"><h2>Sydney locations</h2></div>';
-  html+='<div class="city-filters">'+areas.map(a=>`<button type="button" class="city-filter ${sydneyAreaFilter===a?'on':''}" onclick="setSydneyAreaFilter(${JSON.stringify(a)})">${a}</button>`).join('')+'</div>';
+  html+='<div class="city-filters">'+areas.map(a=>`<button type="button" class="city-filter ${sydneyAreaFilter===a?'on':''}" onclick="setSydneyAreaFilter('${a}')">${a}</button>`).join('')+'</div>';
   html+='<div class="city-search-wrap"><span class="city-search-icon">🔍</span><input id="newcastleVenueSearch" class="search newcastleSearch" type="search" placeholder="Search Sydney pubs, bars, clubs or suburbs…" value="'+escapeHtmlSafe(window.hbCitySearch||'')+'" oninput="filterNewcastleVenues(this.value)" autocomplete="off"></div>';
   html+='<div class="city-section-title"><h2>Sydney venues</h2><span id="cityVenueCount">'+filtered.length+' shown</span></div><div id="cityVenueResults">';
   if(!filtered.length) html+='<div class="city-empty">No Sydney venues match that search.<br><button class="secondary" onclick="clearCitySearch()">Show all venues</button></div>';
